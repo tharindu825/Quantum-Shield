@@ -9,7 +9,8 @@ from typing import Optional
 
 from config.algorithms import SignatureAlgorithm
 from licensing.license_generator import LICENSE_FORMAT_VERSION, canonical_license_payload
-from pqc.pqc_manager import PQCKeyManager
+from pqc.ml_dsa import verify_mldsa
+from pqc.slh_dsa import verify_slhdsa
 
 # Embedded ML-DSA-65 public verification key (private signing key is NEVER shipped).
 DEFAULT_LICENSE_PUBLIC_KEY_B64 = (
@@ -120,7 +121,12 @@ def validate_license_dict(
         raise LicenseValidationError("License signature is not valid Base64.") from exc
 
     msg = canonical_license_payload(license_doc)
-    if not PQCKeyManager.verify_data(alg, pub, msg, sig):
+    is_valid_sig = (
+        verify_mldsa(alg, pub, msg, sig)
+        if alg in (SignatureAlgorithm.ML_DSA_65, SignatureAlgorithm.ML_DSA_87)
+        else verify_slhdsa(alg, pub, msg, sig)
+    )
+    if not is_valid_sig:
         raise LicenseValidationError("Post-quantum digital signature verification failed (license tampered or untrusted).")
 
     issue_dt = _parse_utc(license_doc["issue_date"])

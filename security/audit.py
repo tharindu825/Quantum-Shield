@@ -9,7 +9,6 @@ from typing import Optional
 from config.algorithms import KEMAlgorithm, SignatureAlgorithm
 from config.settings import QuantumShieldSettings
 from core.file_format import detect_file_format
-from licensing.license_manager import LicenseManager
 from pqc.ml_dsa import generate_mldsa_keypair, sign_mldsa, verify_mldsa
 from pqc.ml_kem import decapsulate, encapsulate, generate_mlkem_keypair
 from pqc.slh_dsa import generate_slhdsa_keypair, sign_slhdsa, verify_slhdsa
@@ -37,10 +36,16 @@ class AuditReport:
         return "\n".join(lines)
 
 
-def _pkg_version(name: str) -> str:
+def _pkg_version(name: str, import_name: Optional[str] = None) -> str:
     try:
         return metadata.version(name)
     except metadata.PackageNotFoundError:
+        if import_name:
+            try:
+                mod = __import__(import_name)
+                return str(getattr(mod, "__version__", "bundled"))
+            except Exception:
+                pass
         return "not installed"
 
 
@@ -54,10 +59,10 @@ def run_security_audit(
 
     # 1. Dependency versions
     deps = {
-        "cryptography": _pkg_version("cryptography"),
-        "pqcrypto": _pkg_version("pqcrypto"),
-        "pynacl": _pkg_version("pynacl"),
-        "argon2-cffi": _pkg_version("argon2-cffi"),
+        "cryptography": _pkg_version("cryptography", "cryptography"),
+        "pqcrypto": _pkg_version("pqcrypto", "pqcrypto"),
+        "pynacl": _pkg_version("pynacl", "nacl"),
+        "argon2-cffi": _pkg_version("argon2-cffi", "argon2"),
     }
     missing = [k for k, v in deps.items() if v == "not installed"]
     if missing:
@@ -103,6 +108,8 @@ def run_security_audit(
         findings.append(AuditFinding("File Handling", "WARN", "preserve_original=False: deleted files may persist on SSDs/cloud-sync."))
 
     # 5. License status
+    from licensing.license_manager import LicenseManager
+
     lic_ok, _, lic_msg = LicenseManager().check_status()
     findings.append(AuditFinding("ML-DSA License", "PASS" if lic_ok else "WARN", lic_msg))
 

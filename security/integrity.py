@@ -12,7 +12,8 @@ from core.file_format import QSPQHeader, detect_file_format
 from core.key_derivation import zeroize
 from core.key_manager import unwrap_dek_with_credentials, verify_header_auth
 from core.streaming import decrypt_stream_chunks
-from pqc.pqc_manager import PQCKeyManager
+from pqc.ml_dsa import sign_mldsa, verify_mldsa
+from pqc.slh_dsa import sign_slhdsa, verify_slhdsa
 
 
 def compute_sha256_file(path: str | Path) -> bytes:
@@ -91,7 +92,10 @@ def sign_file_detached(
 
     digest = compute_sha256_file(target)
     msg = b"QS2-FILE-SIG-v2:" + digest + target.name.encode("utf-8")
-    sig = PQCKeyManager.sign_data(algorithm, private_key, msg)
+    if algorithm in (SignatureAlgorithm.ML_DSA_65, SignatureAlgorithm.ML_DSA_87):
+        sig = sign_mldsa(algorithm, private_key, msg)
+    else:
+        sig = sign_slhdsa(algorithm, private_key, msg)
 
     sig_doc = {
         "format": "QuantumShield-Signature-2.0",
@@ -133,6 +137,11 @@ def verify_file_detached(
     sig = base64.b64decode(doc["signature_b64"])
     # Verify against recorded filename or current filename
     msg = b"QS2-FILE-SIG-v2:" + actual_digest + doc["file_name"].encode("utf-8")
-    if not PQCKeyManager.verify_data(alg, public_key, msg, sig):
+    ok = (
+        verify_mldsa(alg, public_key, msg, sig)
+        if alg in (SignatureAlgorithm.ML_DSA_65, SignatureAlgorithm.ML_DSA_87)
+        else verify_slhdsa(alg, public_key, msg, sig)
+    )
+    if not ok:
         return False, f"{alg.value} digital signature verification failed."
     return True, f"Verified valid {alg.value} signature (SHA-256: {actual_digest.hex()[:16]}...)."

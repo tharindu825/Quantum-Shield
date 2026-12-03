@@ -8,7 +8,8 @@ from typing import Optional
 import uuid
 
 from config.algorithms import SignatureAlgorithm
-from pqc.pqc_manager import PQCKeyManager
+from pqc.ml_dsa import sign_mldsa
+from pqc.slh_dsa import sign_slhdsa
 
 LICENSE_DOMAIN_PREFIX = b"QS2-LICENSE-v2:"
 LICENSE_FORMAT_VERSION = "2.0"
@@ -64,7 +65,10 @@ def generate_license(
     }
 
     msg = canonical_license_payload(payload)
-    sig = PQCKeyManager.sign_data(algorithm, private_key, msg)
+    if algorithm in (SignatureAlgorithm.ML_DSA_65, SignatureAlgorithm.ML_DSA_87):
+        sig = sign_mldsa(algorithm, private_key, msg)
+    else:
+        sig = sign_slhdsa(algorithm, private_key, msg)
     payload["signature"] = base64.b64encode(sig).decode("ascii")
     return payload
 

@@ -1,0 +1,12 @@
+# 1. Generate your private issuer keypair (store outside the distributed app)
+.\.venv\Scripts\python.exe generate_license_key.py init-issuer --label qs2-vendor --alg ML-DSA-65 --out-dir C:\IssuerKeys
+
+# 2. Issue a signed .qslic license
+.\.venv\Scripts\python.exe generate_license_key.py issue --issued-to "Tharindu" --key C:\IssuerKeys\qs2-vendor_<key_id>.qskey --days 365 --max-devices 3
+
+# 3. Verify the issued license
+.\.venv\Scripts\python.exe generate_license_key.py verify <file.qslic> --pub C:\IssuerKeys\qs2-vendor_<key_id>.qspub
+
+
+.\.venv\Scripts\python.exe generate_license_key.py issue --issued-to "Tharindu" --key C:\IssuerKeys\qs2-vendor_240a7f6b4747ad27.qskey --days 365 --max-devices 3 -o license_vendor_Tharindu.qslic
+.\.venv\Scripts\python.exe generate_license_key.py verify license_vendor_Tharindu.qslic --pub C:\IssuerKeys\qs2-vendor_240a7f6b4747ad27.qspub

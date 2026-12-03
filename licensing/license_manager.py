@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import shutil
+import sys
 from typing import Optional
 
 from licensing.license_validator import (
@@ -23,6 +24,7 @@ class LicenseManager:
         search_dirs = [
             *self.extra_search_dirs,
             Path.cwd(),
+            Path(sys.executable).resolve().parent,
             project_root,
             Path.home() / ".quantumshield",
         ]

@@ -64,3 +64,37 @@ def test_license_generation_tamper_and_expiry(tmp_path: Path, alg: SignatureAlgo
     # Missing required feature must fail
     with pytest.raises(LicenseValidationError, match="Missing required" if False else "missing required features"):
         validate_license_dict(doc, public_key_bytes=kp.public_key, required_features={"nonexistent_feature"})
+
+
+def test_standalone_license_generator_cli_workflow(tmp_path: Path):
+    from generate_license_key import main as gen_main
+
+    issuer_dir = tmp_path / "issuer"
+    rc1 = gen_main([
+        "init-issuer",
+        "--label", "vendor",
+        "--alg", "ML-DSA-65",
+        "--out-dir", str(issuer_dir),
+        "--passphrase", "Issuer!Secret2026",
+    ])
+    assert rc1 == 0
+
+    priv_files = list(issuer_dir.glob("*.qskey"))
+    pub_files = list(issuer_dir.glob("*.qspub"))
+    assert len(priv_files) == 1 and len(pub_files) == 1
+
+    lic_out = tmp_path / "customer.qslic"
+    rc2 = gen_main([
+        "issue",
+        "--issued-to", "Customer A",
+        "--key", str(priv_files[0]),
+        "--passphrase", "Issuer!Secret2026",
+        "--days", "180",
+        "--max-devices", "5",
+        "--edition", "Enterprise",
+        "-o", str(lic_out),
+    ])
+    assert rc2 == 0 and lic_out.is_file()
+
+    rc3 = gen_main(["verify", str(lic_out), "--pub", str(pub_files[0])])
+    assert rc3 == 0
