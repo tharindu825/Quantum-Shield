@@ -71,6 +71,7 @@ class DecryptionFrame(QWidget):
             self.title_lbl.setText("Decrypt Files (.qspq / Legacy .qs)")
             self.sub_lbl.setText("Verify header & stream integrity and restore original files.")
         self.drop_card.set_folder_mode(folder_mode)
+        self._update_method_fields()
 
     def _build_ui(self) -> None:
         outer = QVBoxLayout(self)
@@ -87,6 +88,7 @@ class DecryptionFrame(QWidget):
         self.title_lbl.setObjectName("PageTitle")
         self.sub_lbl = QLabel("Verify header & stream integrity and restore original files.")
         self.sub_lbl.setObjectName("PageSubtitle")
+        self.sub_lbl.setWordWrap(True)
         layout.addWidget(self.title_lbl)
         layout.addWidget(self.sub_lbl)
 
@@ -110,14 +112,15 @@ class DecryptionFrame(QWidget):
         self.auth_group = QButtonGroup(self)
         self.auth_radios: dict[str, QRadioButton] = {}
         methods = [
-            ("password", "Password (Mode 1 or independent Mode 3)"),
-            ("pqc", "ML-KEM Private Key (.qskey) (Mode 2 or independent Mode 3)"),
-            ("dual", "Dual-Factor (Password + ML-KEM Private Key)"),
-            ("recovery", "Recovery Key (QSREC-... string or .qsrec file)"),
+            ("password", "Password (Mode 1 or Mode 3)"),
+            ("pqc", "ML-KEM Private Key (.qskey)"),
+            ("dual", "Dual-Factor (Password + ML-KEM Key)"),
+            ("recovery", "Recovery Key (QSREC / .qsrec)"),
             ("legacy_v1", "Legacy QS 1.x (.qs) Password"),
         ]
         for idx, (val, text) in enumerate(methods):
             rb = QRadioButton(text)
+            rb.toggled.connect(self._update_method_fields)
             self.auth_group.addButton(rb, idx)
             self.auth_radios[val] = rb
             auth_layout.addWidget(rb)
@@ -136,21 +139,21 @@ class DecryptionFrame(QWidget):
         sec2.setObjectName("SectionTitle")
         grid.addWidget(sec2, 0, 0, 1, 3)
 
-        grid.addWidget(QLabel("Password:"), 1, 0)
-        self.pw_row = PasswordInputRow("Enter decryption password...")
+        grid.addWidget(QLabel("File Password:"), 1, 0)
+        self.pw_row = PasswordInputRow("Enter file encryption password...")
         grid.addWidget(self.pw_row, 1, 1, 1, 2)
 
         grid.addWidget(QLabel("ML-KEM Key (.qskey):"), 2, 0)
         self.priv_edit = QLineEdit()
         self.priv_edit.setPlaceholderText("Select encrypted ML-KEM private key (.qskey)...")
         grid.addWidget(self.priv_edit, 2, 1)
-        priv_btn = QPushButton("Select .qskey...")
-        priv_btn.setObjectName("SecondaryButton")
-        priv_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        priv_btn.clicked.connect(self._browse_priv)
-        grid.addWidget(priv_btn, 2, 2)
+        self.priv_btn = QPushButton("Select .qskey...")
+        self.priv_btn.setObjectName("SecondaryButton")
+        self.priv_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.priv_btn.clicked.connect(self._browse_priv)
+        grid.addWidget(self.priv_btn, 2, 2)
 
-        grid.addWidget(QLabel("Keystore Password:"), 3, 0)
+        grid.addWidget(QLabel("Keystore Passphrase:"), 3, 0)
         self.priv_pw_row = PasswordInputRow("Enter passphrase for .qskey...")
         grid.addWidget(self.priv_pw_row, 3, 1, 1, 2)
 
@@ -158,11 +161,11 @@ class DecryptionFrame(QWidget):
         self.rec_edit = QLineEdit()
         self.rec_edit.setPlaceholderText("Paste QSREC-... key or select .qsrec file...")
         grid.addWidget(self.rec_edit, 4, 1)
-        rec_btn = QPushButton("Load .qsrec...")
-        rec_btn.setObjectName("SecondaryButton")
-        rec_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        rec_btn.clicked.connect(self._browse_rec)
-        grid.addWidget(rec_btn, 4, 2)
+        self.rec_btn = QPushButton("Load .qsrec...")
+        self.rec_btn.setObjectName("SecondaryButton")
+        self.rec_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.rec_btn.clicked.connect(self._browse_rec)
+        grid.addWidget(self.rec_btn, 4, 2)
 
         self.chk_preserve = QCheckBox("Preserve encrypted .qspq file(s) after decryption")
         grid.addWidget(self.chk_preserve, 5, 1, 1, 2)
@@ -180,10 +183,13 @@ class DecryptionFrame(QWidget):
         self.progress.setValue(0)
         act_layout.addWidget(self.progress)
 
-        bottom_row = QHBoxLayout()
         self.status_lbl = QLabel("Ready.")
         self.status_lbl.setObjectName("MutedLabel")
-        bottom_row.addWidget(self.status_lbl, stretch=1)
+        self.status_lbl.setWordWrap(True)
+        act_layout.addWidget(self.status_lbl)
+
+        bottom_row = QHBoxLayout()
+        bottom_row.addStretch()
 
         self.reset_btn = QPushButton("Reset")
         self.reset_btn.setObjectName("SecondaryButton")
@@ -222,12 +228,26 @@ class DecryptionFrame(QWidget):
         self.chk_preserve.setChecked(True)
         self.progress.setValue(0)
         self.status_lbl.setText("Ready.")
+        self._update_method_fields()
 
     def _current_method(self) -> str:
         for val, rb in self.auth_radios.items():
             if rb.isChecked():
                 return val
         return "password"
+
+    def _update_method_fields(self) -> None:
+        method = self._current_method()
+        needs_pw = method in ("password", "dual", "legacy_v1")
+        needs_pqc = method in ("pqc", "dual")
+        needs_rec = method == "recovery"
+
+        self.pw_row.setEnabled(needs_pw)
+        self.priv_edit.setEnabled(needs_pqc)
+        self.priv_btn.setEnabled(needs_pqc)
+        self.priv_pw_row.setEnabled(needs_pqc)
+        self.rec_edit.setEnabled(needs_rec)
+        self.rec_btn.setEnabled(needs_rec)
 
     def _browse_priv(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -360,7 +380,7 @@ class DecryptionFrame(QWidget):
             return
         old_pw = self.pw_row.text()
         if not old_pw:
-            QMessageBox.warning(self, "Current Password", "Enter the current password in the Password box first.")
+            QMessageBox.warning(self, "Current Password", "Enter the current password in the File Password box first.")
             return
         new_pw, ok1 = QInputDialog.getText(
             self, "New Password", "Enter new strong password:", QLineEdit.EchoMode.Password

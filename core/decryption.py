@@ -102,6 +102,8 @@ def decrypt_file(
                     )
                     f_out.flush()
                     os.fsync(f_out.fileno())
+            if not dest.is_file() or dest.stat().st_size != bytes_restored:
+                raise IOError("Post-write verification failed: decrypted output size mismatch.")
         finally:
             zeroize(dek)
 

@@ -131,6 +131,21 @@ def test_gui_reset_clears_encryption_and_decryption_screens():
     ensure_qapp([])
     app = QuantumShieldApp()
     try:
+        app.resize(720, 520)
+        assert app.width() >= 680 and app.height() >= 480
+        # Verify sidebar group collapse/expand and compact sidebar toggle
+        hdr_btn, group_body, _ = app._group_headers[0]
+        assert not group_body.isHidden()
+        hdr_btn.click()
+        assert group_body.isHidden()
+        hdr_btn.click()
+        assert not group_body.isHidden()
+
+        assert not app.sidebar_collapsed
+        app.toggle_sidebar()
+        assert app.sidebar_collapsed and app.sidebar.maximumWidth() == 68
+        app.toggle_sidebar()
+        assert not app.sidebar_collapsed and app.sidebar.maximumWidth() == 255
         # Exercise all 10 navigation views
         for key in (
             "encrypt_file",
@@ -164,6 +179,17 @@ def test_gui_reset_clears_encryption_and_decryption_screens():
         dec = app.decrypt_frame
         dec.configure_mode(folder_mode=False, recovery_mode=False)
         assert dec.drop_card.file_filter.startswith("All Files (*.*)")
+        # Verify dynamic field enabling per Unlock Method
+        dec.auth_radios["password"].setChecked(True)
+        assert dec.pw_row.isEnabled() and not dec.priv_edit.isEnabled() and not dec.rec_edit.isEnabled()
+        dec.auth_radios["pqc"].setChecked(True)
+        assert not dec.pw_row.isEnabled() and dec.priv_edit.isEnabled() and dec.priv_pw_row.isEnabled() and not dec.rec_edit.isEnabled()
+        dec.auth_radios["dual"].setChecked(True)
+        assert dec.pw_row.isEnabled() and dec.priv_edit.isEnabled() and dec.priv_pw_row.isEnabled() and not dec.rec_edit.isEnabled()
+        dec.auth_radios["recovery"].setChecked(True)
+        assert not dec.pw_row.isEnabled() and not dec.priv_edit.isEnabled() and dec.rec_edit.isEnabled()
+        dec.auth_radios["password"].setChecked(True)
+
         dec.drop_card.set_path("C:/fake/file.txt.qspq")
         dec.pw_row.setText("SecretPass!123")
         dec.priv_edit.setText("C:/fake/key.qskey")
@@ -181,3 +207,60 @@ def test_gui_reset_clears_encryption_and_decryption_screens():
         assert dec.status_lbl.text() == "Ready."
     finally:
         app.close()
+
+
+def test_full_stream_verification_runs_before_source_deletion(tmp_path: Path, fast_argon2, monkeypatch):
+    import core.encryption as enc_mod
+
+    src = tmp_path / "sensitive.bin"
+    payload = os.urandom(32_000)
+    src.write_bytes(payload)
+
+    verify_calls: list[bool] = []
+    orig_verify = enc_mod._verify_written_qspq
+
+    def _spy_verify(path, dek, expected_mode, verify_full_stream=False, expected_plaintext_size=None):
+        verify_calls.append(verify_full_stream)
+        return orig_verify(
+            path,
+            dek,
+            expected_mode,
+            verify_full_stream=verify_full_stream,
+            expected_plaintext_size=expected_plaintext_size,
+        )
+
+    monkeypatch.setattr(enc_mod, "_verify_written_qspq", _spy_verify)
+
+    # 1. When preserve_original=False, full stream verification MUST run before deleting source
+    res = encrypt_file(
+        src,
+        mode=EncryptionMode.STANDARD_SECURE,
+        password="Verify!BeforeDelete2026",
+        preserve_original=False,
+        argon2_params=fast_argon2,
+        chunk_size=8192,
+    )
+    assert verify_calls == [True]
+    assert not src.exists()
+    assert res.output_path.is_file()
+    assert res.deletion_notice is not None
+
+    # 2. If post-write verification fails, source file MUST NOT be deleted and target is aborted
+    src2 = tmp_path / "keep_on_error.bin"
+    src2.write_bytes(payload)
+
+    def _failing_verify(*args, **kwargs):
+        raise IOError("Simulated disk corruption")
+
+    monkeypatch.setattr(enc_mod, "_verify_written_qspq", _failing_verify)
+    with pytest.raises(IOError, match="Simulated disk corruption"):
+        encrypt_file(
+            src2,
+            mode=EncryptionMode.STANDARD_SECURE,
+            password="Verify!BeforeDelete2026",
+            preserve_original=False,
+            argon2_params=fast_argon2,
+        )
+    assert src2.is_file()
+    assert src2.read_bytes() == payload
+    assert not tmp_path.joinpath("keep_on_error.bin.qspq").exists()

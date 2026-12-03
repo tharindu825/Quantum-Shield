@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QFileDialog,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -28,7 +29,7 @@ from PySide6.QtWidgets import (
 from config.algorithms import EncryptionMode, KEMAlgorithm, SecurityProfile, SignatureAlgorithm
 from config.settings import QuantumShieldSettings
 from core.key_derivation import benchmark_argon2
-from interface.theme import run_in_background
+from interface.theme import run_in_background, wrap_in_scroll_area
 from licensing.license_manager import LicenseManager
 from pqc.pqc_manager import PQCKeyManager
 from security.audit import run_security_audit
@@ -217,14 +218,18 @@ class PQCKeysFrame(QWidget):
         self.refresh_keys()
 
     def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        container = QWidget()
+        layout = QVBoxLayout(container)
         layout.setContentsMargins(4, 4, 10, 12)
-        layout.setSpacing(14)
+        layout.setSpacing(12)
 
         title = QLabel("Post-Quantum Key Management")
         title.setObjectName("PageTitle")
         sub = QLabel("Generate ML-KEM recipient keys, ML-DSA / SLH-DSA signing keys, and detached .qssig signatures.")
         sub.setObjectName("PageSubtitle")
+        sub.setWordWrap(True)
         layout.addWidget(title)
         layout.addWidget(sub)
 
@@ -234,28 +239,30 @@ class PQCKeysFrame(QWidget):
         c_layout.setContentsMargins(16, 14, 16, 14)
         c_layout.setSpacing(10)
 
-        btn_row = QHBoxLayout()
-        for label, cb, primary in [
-            ("+ ML-KEM-768", lambda: self._gen_kem(KEMAlgorithm.ML_KEM_768), True),
-            ("+ ML-KEM-1024", lambda: self._gen_kem(KEMAlgorithm.ML_KEM_1024), False),
-            ("+ ML-DSA-65", lambda: self._gen_sig(SignatureAlgorithm.ML_DSA_65), False),
-            ("+ SLH-DSA", lambda: self._gen_sig(SignatureAlgorithm.SLH_DSA_SHAKE_128S), False),
-        ]:
+        btn_grid = QGridLayout()
+        btn_grid.setSpacing(8)
+        key_btns = [
+            ("+ ML-KEM-768", lambda: self._gen_kem(KEMAlgorithm.ML_KEM_768), True, 0, 0),
+            ("+ ML-KEM-1024", lambda: self._gen_kem(KEMAlgorithm.ML_KEM_1024), False, 0, 1),
+            ("+ ML-DSA-65", lambda: self._gen_sig(SignatureAlgorithm.ML_DSA_65), False, 0, 2),
+            ("+ SLH-DSA", lambda: self._gen_sig(SignatureAlgorithm.SLH_DSA_SHAKE_128S), False, 1, 0),
+        ]
+        for label, cb, primary, r, c in key_btns:
             btn = QPushButton(label)
             btn.setObjectName("PrimaryButton" if primary else "SecondaryButton")
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.clicked.connect(cb)
-            btn_row.addWidget(btn)
+            btn_grid.addWidget(btn, r, c)
 
-        btn_row.addStretch()
         refresh_btn = QPushButton("Refresh")
         refresh_btn.setObjectName("SecondaryButton")
         refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         refresh_btn.clicked.connect(self.refresh_keys)
-        btn_row.addWidget(refresh_btn)
-        c_layout.addLayout(btn_row)
+        btn_grid.addWidget(refresh_btn, 1, 2)
+        c_layout.addLayout(btn_grid)
 
         self.key_list = QListWidget()
+        self.key_list.setMinimumHeight(180)
         c_layout.addWidget(self.key_list, stretch=1)
 
         sign_row = QHBoxLayout()
@@ -275,6 +282,7 @@ class PQCKeysFrame(QWidget):
         c_layout.addLayout(sign_row)
 
         layout.addWidget(card, stretch=1)
+        outer.addWidget(wrap_in_scroll_area(container))
 
     def refresh_keys(self) -> None:
         self.key_list.clear()
@@ -369,14 +377,18 @@ class LicenseFrame(QWidget):
         self.refresh()
 
     def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        container = QWidget()
+        layout = QVBoxLayout(container)
         layout.setContentsMargins(4, 4, 10, 12)
-        layout.setSpacing(14)
+        layout.setSpacing(12)
 
         title = QLabel("License Management (ML-DSA)")
         title.setObjectName("PageTitle")
         sub = QLabel("Post-quantum signed license verification using NIST FIPS 204 (ML-DSA).")
         sub.setObjectName("PageSubtitle")
+        sub.setWordWrap(True)
         layout.addWidget(title)
         layout.addWidget(sub)
 
@@ -402,6 +414,7 @@ class LicenseFrame(QWidget):
 
         layout.addWidget(card)
         layout.addStretch()
+        outer.addWidget(wrap_in_scroll_area(container))
 
     def refresh(self) -> None:
         ok, lic, msg = LicenseManager().check_status()
@@ -448,14 +461,18 @@ class AuditFrame(QWidget):
         self._build_ui()
 
     def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        container = QWidget()
+        layout = QVBoxLayout(container)
         layout.setContentsMargins(4, 4, 10, 12)
-        layout.setSpacing(14)
+        layout.setSpacing(12)
 
         title = QLabel("Security Audit")
         title.setObjectName("PageTitle")
         sub = QLabel("Verify PQC primitives, Argon2id strength, ML-DSA licensing, and scan folders for legacy files.")
         sub.setObjectName("PageSubtitle")
+        sub.setWordWrap(True)
         layout.addWidget(title)
         layout.addWidget(sub)
 
@@ -486,9 +503,11 @@ class AuditFrame(QWidget):
 
         self.output = QTextEdit()
         self.output.setReadOnly(True)
+        self.output.setMinimumHeight(200)
         c_layout.addWidget(self.output, stretch=1)
 
         layout.addWidget(card, stretch=1)
+        outer.addWidget(wrap_in_scroll_area(container))
 
     def _browse(self) -> None:
         p = QFileDialog.getExistingDirectory(self, "Select Folder to Audit")
@@ -506,9 +525,12 @@ class AboutFrame(QWidget):
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
-        layout = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        container = QWidget()
+        layout = QVBoxLayout(container)
         layout.setContentsMargins(4, 4, 10, 12)
-        layout.setSpacing(14)
+        layout.setSpacing(12)
 
         title = QLabel("About QuantumShield 2.0")
         title.setObjectName("PageTitle")
@@ -553,3 +575,4 @@ class AboutFrame(QWidget):
         c_layout.addWidget(text)
         layout.addWidget(card)
         layout.addStretch()
+        outer.addWidget(wrap_in_scroll_area(container))

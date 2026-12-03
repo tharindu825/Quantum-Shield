@@ -11,7 +11,9 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QProgressBar,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -67,7 +69,7 @@ QLabel#MutedLabel {
 }
 QLabel#BrandTitle {
     color: #38bdf8;
-    font-size: 13.5pt;
+    font-size: 11.5pt;
     font-weight: 700;
 }
 QLabel#BrandSub {
@@ -108,6 +110,38 @@ QPushButton#NavButton:checked {
     border: 1px solid rgba(56, 189, 248, 0.45);
     color: #38bdf8;
     font-weight: 600;
+}
+QPushButton#NavButton[collapsed="true"] {
+    text-align: center;
+    padding: 8px 2px;
+    font-weight: 700;
+    font-size: 9pt;
+}
+QPushButton#GroupHeaderBtn {
+    background-color: transparent;
+    color: #64748b;
+    border: none;
+    padding: 6px 6px 4px 6px;
+    text-align: left;
+    font-size: 8.2pt;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+}
+QPushButton#GroupHeaderBtn:hover {
+    color: #38bdf8;
+}
+QPushButton#SidebarToggleBtn {
+    background-color: #16233d;
+    color: #94a3b8;
+    border: 1px solid #243656;
+    border-radius: 7px;
+    padding: 4px 8px;
+    font-size: 10pt;
+    font-weight: 700;
+}
+QPushButton#SidebarToggleBtn:hover {
+    color: #38bdf8;
+    border-color: #38bdf8;
 }
 QPushButton#PrimaryButton {
     background-color: #0ea5e9;
@@ -288,8 +322,10 @@ class DropTargetCard(QFrame):
         text_col.setSpacing(3)
         self.title_lbl = QLabel("Drag & drop a file here, or click Browse")
         self.title_lbl.setStyleSheet("font-weight: 600; color: #f8fafc;")
+        self.title_lbl.setWordWrap(True)
         self.meta_lbl = QLabel("No target selected")
         self.meta_lbl.setObjectName("MutedLabel")
+        self.meta_lbl.setWordWrap(True)
         text_col.addWidget(self.title_lbl)
         text_col.addWidget(self.meta_lbl)
 
@@ -434,6 +470,17 @@ class CryptoWorker(QThread):
             self.finished_ok.emit(res)
         except Exception as exc:
             self.failed.emit(exc)
+
+
+def wrap_in_scroll_area(inner: QWidget) -> "QScrollArea":
+    """Wrap a page widget inside a smooth vertical scroll area for any screen size."""
+    from PySide6.QtWidgets import QScrollArea
+
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+    scroll.setWidget(inner)
+    return scroll
 
 
 def run_in_background(

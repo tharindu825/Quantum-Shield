@@ -32,13 +32,19 @@ from core.key_manager import (
     build_dual_factor_slot,
     build_password_slot,
     build_pqc_slot,
+    decrypt_header_metadata,
     encrypt_header_metadata,
     seal_header_auth,
     unwrap_dek_with_credentials,
     verify_header_auth,
 )
 from core.nonce_manager import get_nonce_manager
-from core.streaming import ProgressCallback, encrypt_stream_chunks, init_push_stream
+from core.streaming import (
+    ProgressCallback,
+    decrypt_stream_chunks,
+    encrypt_stream_chunks,
+    init_push_stream,
+)
 from recovery.recovery_encrypt import create_recovery_wrapper_slot
 from recovery.recovery_generator import RecoveryKeyBundle
 from security.password_security import estimate_password_strength
@@ -78,13 +84,32 @@ def _verify_written_qspq(
     path: Path,
     dek: bytes,
     expected_mode: EncryptionMode,
+    verify_full_stream: bool = False,
+    expected_plaintext_size: Optional[int] = None,
 ) -> None:
-    """Re-open written .qspq header and verify header authentication tag before finalizing."""
+    """Re-open written .qspq and verify header auth (and optionally every stream chunk)."""
+    total_size = path.stat().st_size
     with open(path, "rb") as f:
         hdr, body = QSPQHeader.read_from_stream(f)
-    if hdr.mode != expected_mode:
-        raise IOError("Post-write verification failed: mode mismatch.")
-    verify_header_auth(hdr, body, dek)
+        if hdr.mode != expected_mode:
+            raise IOError("Post-write verification failed: mode mismatch.")
+        verify_header_auth(hdr, body, dek)
+        decrypt_header_metadata(hdr, dek)
+        if verify_full_stream:
+            verified_bytes = decrypt_stream_chunks(
+                f,
+                None,
+                dek,
+                hdr.stream_header,
+                hdr.file_id,
+                hdr.chunk_size,
+                total_ciphertext_end=total_size,
+            )
+            if expected_plaintext_size is not None and verified_bytes != expected_plaintext_size:
+                raise IOError(
+                    f"Post-write stream verification byte count mismatch: "
+                    f"expected {expected_plaintext_size}, verified {verified_bytes}."
+                )
 
 
 def encrypt_file(
@@ -230,7 +255,13 @@ def encrypt_file(
                 )
                 f_out.flush()
                 os.fsync(f_out.fileno())
-            _verify_written_qspq(tmp_path, bytes(dek), mode)
+            _verify_written_qspq(
+                tmp_path,
+                bytes(dek),
+                mode,
+                verify_full_stream=not preserve_original,
+                expected_plaintext_size=bytes_done,
+            )
 
         deletion_notice = None
         if not preserve_original:

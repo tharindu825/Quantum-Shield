@@ -89,6 +89,7 @@ class EncryptionFrame(QWidget):
             "Protect individual files with Argon2id, ML-KEM (FIPS 203), and XChaCha20-Poly1305."
         )
         self.sub_lbl.setObjectName("PageSubtitle")
+        self.sub_lbl.setWordWrap(True)
         layout.addWidget(self.title_lbl)
         layout.addWidget(self.sub_lbl)
 
@@ -130,8 +131,8 @@ class EncryptionFrame(QWidget):
         self.profile_group = QButtonGroup(self)
         self.profile_radios: dict[SecurityProfile, QRadioButton] = {}
         for p, text in [
-            (SecurityProfile.STANDARD, "Standard (ML-KEM-768 / Cat 3)"),
-            (SecurityProfile.HIGH, "High (ML-KEM-1024 / Cat 5)"),
+            (SecurityProfile.STANDARD, "Standard (ML-KEM-768)"),
+            (SecurityProfile.HIGH, "High (ML-KEM-1024)"),
         ]:
             rb = QRadioButton(text)
             self.profile_group.addButton(rb, int(p))
@@ -160,14 +161,14 @@ class EncryptionFrame(QWidget):
         grid.addWidget(self.pw_row, 1, 1)
         self.pw_strength_lbl = QLabel("")
         self.pw_strength_lbl.setObjectName("MutedLabel")
-        self.pw_strength_lbl.setMinimumWidth(135)
+        self.pw_strength_lbl.setMinimumWidth(95)
         grid.addWidget(self.pw_strength_lbl, 1, 2)
 
         grid.addWidget(QLabel("Confirm Password:"), 2, 0)
         self.confirm_row = PasswordInputRow("Re-enter password...")
         grid.addWidget(self.confirm_row, 2, 1)
 
-        grid.addWidget(QLabel("Recipient Key (.qspub):"), 3, 0)
+        grid.addWidget(QLabel("Recipient (.qspub):"), 3, 0)
         self.pub_edit = QLineEdit()
         self.pub_edit.setPlaceholderText("Select recipient ML-KEM public key (.qspub)...")
         grid.addWidget(self.pub_edit, 3, 1)
@@ -177,9 +178,9 @@ class EncryptionFrame(QWidget):
         self.pub_btn.clicked.connect(self._browse_pub)
         grid.addWidget(self.pub_btn, 3, 2)
 
-        self.chk_recovery = QCheckBox("Enable Recovery Protection (generates independent 256-bit recovery key)")
-        self.chk_preserve = QCheckBox("Preserve Original File(s) after verified encryption (Recommended)")
-        self.chk_dual = QCheckBox("Require BOTH Password + ML-KEM Key together (Dual-Factor Mode 3)")
+        self.chk_recovery = QCheckBox("Enable Recovery Protection (256-bit key)")
+        self.chk_preserve = QCheckBox("Preserve Original File(s) (Recommended)")
+        self.chk_dual = QCheckBox("Require Password + ML-KEM Key (Dual-Factor)")
         grid.addWidget(self.chk_recovery, 4, 1, 1, 2)
         grid.addWidget(self.chk_preserve, 5, 1, 1, 2)
         grid.addWidget(self.chk_dual, 6, 1, 1, 2)
@@ -197,10 +198,13 @@ class EncryptionFrame(QWidget):
         self.progress.setValue(0)
         act_layout.addWidget(self.progress)
 
-        bottom_row = QHBoxLayout()
         self.status_lbl = QLabel("Ready.")
         self.status_lbl.setObjectName("MutedLabel")
-        bottom_row.addWidget(self.status_lbl, stretch=1)
+        self.status_lbl.setWordWrap(True)
+        act_layout.addWidget(self.status_lbl)
+
+        bottom_row = QHBoxLayout()
+        bottom_row.addStretch()
 
         self.reset_btn = QPushButton("Reset")
         self.reset_btn.setObjectName("SecondaryButton")
