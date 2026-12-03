@@ -1,0 +1,17 @@
+lf`	ù{B¥ØQ§ø|X®,›Ðµ¢š²÷i·'ý™7Û:+ægFê1=öÐ\ÿ› LDåm¹j›´Â¥É¼¶{
+  "license_id": "QS-20250717073721-96d18271",
+  "issued_to": "Tharindu",
+  "issued_date": "2025-07-17T07:37:21.001959+00:00",
+  "expiry": "2026-07-17T07:37:21.002202+00:00",
+  "features": [
+    "encryption",
+    "decryption",
+    "quantum_resistant"
+  ],
+  "metadata": {
+    "quantum_resistant": true,
+    "max_parallel": 8,
+    "memory_allocation": "2GB"
+  },
+  "post_quantum_ready": "Prepared for integration with NIST PQC standards (future update)"
+}
